@@ -1,0 +1,76 @@
+import type { PoolConnection, RowDataPacket } from 'mysql2/promise';
+
+/** Saves an order that was collected. A repeated event changes nothing. */
+export async function saveCollectedOrder(
+  tx: PoolConnection,
+  order: { orderId: string; totalCents: number; collectedAt: Date; businessDate: string },
+): Promise<void> {
+  await tx.query(
+    'INSERT IGNORE INTO fiscal_orders (order_id, total_cents, collected_at, business_date) VALUES (?, ?, ?, ?)',
+    [order.orderId, order.totalCents, order.collectedAt, order.businessDate],
+  );
+}
+
+/** Saves a payment that succeeded. A repeated event changes nothing. */
+export async function savePayment(
+  tx: PoolConnection,
+  payment: { paymentId: string; orderId: string; method: string; amountCents: number; paidAt: Date },
+): Promise<void> {
+  await tx.query(
+    'INSERT IGNORE INTO fiscal_payments (payment_id, order_id, method, amount_cents, paid_at) VALUES (?, ?, ?, ?, ?)',
+    [payment.paymentId, payment.orderId, payment.method, payment.amountCents, payment.paidAt],
+  );
+}
+
+/** Saves a refund of a payment. A repeated event changes nothing. */
+export async function saveRefund(
+  tx: PoolConnection,
+  refund: {
+    refundId: string;
+    paymentId: string;
+    orderId: string;
+    method: string;
+    amountCents: number;
+    refundedAt: Date;
+  },
+): Promise<void> {
+  await tx.query(
+    'INSERT IGNORE INTO fiscal_refunds (refund_id, payment_id, order_id, method, amount_cents, refunded_at) VALUES (?, ?, ?, ?, ?, ?)',
+    [refund.refundId, refund.paymentId, refund.orderId, refund.method, refund.amountCents, refund.refundedAt],
+  );
+}
+
+/** Saves the closing of a shift. A repeated event changes nothing. */
+export async function saveShift(
+  tx: PoolConnection,
+  shift: { shiftId: string; closedAt: Date; expectedCashCents: number; countedCashCents: number },
+): Promise<void> {
+  await tx.query(
+    'INSERT IGNORE INTO fiscal_shifts (shift_id, closed_at, expected_cash_cents, counted_cash_cents) VALUES (?, ?, ?, ?)',
+    [shift.shiftId, shift.closedAt, shift.expectedCashCents, shift.countedCashCents],
+  );
+}
+
+/** Saves the closing of a business day. A repeated event changes nothing. */
+export async function saveDay(tx: PoolConnection, businessDate: string, closedAt: Date): Promise<void> {
+  await tx.query('INSERT IGNORE INTO fiscal_days (business_date, closed_at) VALUES (?, ?)', [businessDate, closedAt]);
+}
+
+export interface OrderFacts {
+  total_cents: number;
+  paid_cents: number;
+}
+
+/** What an order cost and how much of it is paid, net of refunds. Null when the order was never collected. */
+export async function readOrderFacts(tx: PoolConnection, orderId: string): Promise<OrderFacts | null> {
+  const [rows] = await tx.query<RowDataPacket[]>(
+    `SELECT o.total_cents,
+       COALESCE((SELECT SUM(amount_cents) FROM fiscal_payments WHERE order_id = o.order_id), 0)
+       - COALESCE((SELECT SUM(amount_cents) FROM fiscal_refunds WHERE order_id = o.order_id), 0) AS paid_cents
+     FROM fiscal_orders o WHERE o.order_id = ?`,
+    [orderId],
+  );
+  const row = rows[0];
+  if (row === undefined) return null;
+  return { total_cents: Number(row['total_cents']), paid_cents: Number(row['paid_cents']) };
+}
