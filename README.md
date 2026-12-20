@@ -16,16 +16,16 @@ The HTTP contract is `fiscal.yaml` in `@barpraza/contracts`.
 
 ## Layout
 
-| Folder               | Holds                                                    |
-| -------------------- | -------------------------------------------------------- |
-| `src/domain`         | VAT split, record hash, dates. No framework code.        |
-| `src/application`    | Invoice service, AEAT submitter and its worker.          |
-| `src/infrastructure` | MySQL repositories.                                      |
-| `src/adapters`       | The AEAT SOAP client.                                    |
-| `src/ports`          | The AEAT client interface.                               |
-| `src/http`           | Routes and guards.                                       |
-| `src/consumers`      | The RabbitMQ consumer.                                   |
-| `migrations`         | SQL migrations, with their `down` files.                 |
+| Folder               | Holds                                             |
+| -------------------- | ------------------------------------------------- |
+| `src/domain`         | VAT split, record hash, dates. No framework code. |
+| `src/application`    | Invoice service, AEAT submitter and its worker.   |
+| `src/infrastructure` | MySQL repositories.                               |
+| `src/adapters`       | The AEAT SOAP client.                             |
+| `src/ports`          | The AEAT client interface.                        |
+| `src/http`           | Routes and guards.                                |
+| `src/consumers`      | The RabbitMQ consumer.                            |
+| `migrations`         | SQL migrations, with their `down` files.          |
 
 ## Run the checks
 
