@@ -6,7 +6,10 @@ import type { Express } from 'express';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import request from 'supertest';
 import { buildApp } from '../src/app.js';
+import { createAccountingService } from '../src/application/accounting.service.js';
 import { createInvoicesService } from '../src/application/invoices.service.js';
+import { createZReportsService } from '../src/application/z-reports.service.js';
+import type { AccountingClient } from '../src/ports/accounting.js';
 
 export const ORIGIN = 'https://bp.localhost';
 export const CSRF = 'fiscal-csrf';
@@ -61,14 +64,19 @@ export type Identity = Awaited<ReturnType<typeof startIdentity>>;
 
 export const clock = { at: new Date('2026-12-20T10:00:00.000Z') };
 
+/** An accounting system that accepts everything. */
+export const okAccounting: AccountingClient = { send: () => Promise.resolve() };
+
 /** The app under test, wired like main.ts, with a clock the tests move. */
-export function testApp(identity: Identity, pool: DbPool): Express {
+export function testApp(identity: Identity, pool: DbPool, accountingClient: AccountingClient = okAccounting): Express {
   return buildApp({
     serviceName: 'bp-fiscal',
     pool,
     logger: createLogger('silent'),
     broker,
     invoices: createInvoicesService({ issuerNif: ISSUER_NIF, qrBase: QR_BASE, now: () => clock.at }),
+    zReports: createZReportsService({ now: () => clock.at }),
+    accounting: createAccountingService({ client: accountingClient, now: () => clock.at }),
     auth: identity.auth,
     staffCookie: '__Host-bp_s_at',
     csrfCookie: '__Host-bp_csrf',
@@ -91,6 +99,7 @@ export async function seedOrder(
   orderId: string,
   totalCents: number,
   paidCents = totalCents,
+  paidAt = '2026-12-20 10:00:00',
 ): Promise<void> {
   await pool.query(
     "INSERT INTO fiscal_orders (order_id, total_cents, collected_at, business_date) VALUES (?, ?, '2026-12-20 10:00:00', '2026-12-20')",
@@ -98,8 +107,8 @@ export async function seedOrder(
   );
   if (paidCents > 0) {
     await pool.query(
-      "INSERT INTO fiscal_payments (payment_id, order_id, method, amount_cents, paid_at) VALUES (?, ?, 'cash', ?, '2026-12-20 10:00:00')",
-      [`pay-${orderId}`, orderId, paidCents],
+      "INSERT INTO fiscal_payments (payment_id, order_id, method, amount_cents, paid_at, business_date) VALUES (?, ?, 'cash', ?, ?, ?)",
+      [`pay-${orderId}`, orderId, paidCents, paidAt, paidAt.slice(0, 10)],
     );
   }
 }
@@ -112,6 +121,8 @@ export const TABLES = [
   'fiscal_orders',
   'fiscal_shifts',
   'fiscal_days',
+  'z_reports',
+  'accounting_exports',
   'outbox',
   'idempotency_keys',
 ];

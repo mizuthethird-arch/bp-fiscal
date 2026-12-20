@@ -14,11 +14,18 @@ export async function saveCollectedOrder(
 /** Saves a payment that succeeded. A repeated event changes nothing. */
 export async function savePayment(
   tx: PoolConnection,
-  payment: { paymentId: string; orderId: string; method: string; amountCents: number; paidAt: Date },
+  payment: {
+    paymentId: string;
+    orderId: string;
+    method: string;
+    amountCents: number;
+    paidAt: Date;
+    businessDate: string;
+  },
 ): Promise<void> {
   await tx.query(
-    'INSERT IGNORE INTO fiscal_payments (payment_id, order_id, method, amount_cents, paid_at) VALUES (?, ?, ?, ?, ?)',
-    [payment.paymentId, payment.orderId, payment.method, payment.amountCents, payment.paidAt],
+    'INSERT IGNORE INTO fiscal_payments (payment_id, order_id, method, amount_cents, paid_at, business_date) VALUES (?, ?, ?, ?, ?, ?)',
+    [payment.paymentId, payment.orderId, payment.method, payment.amountCents, payment.paidAt, payment.businessDate],
   );
 }
 
@@ -32,11 +39,20 @@ export async function saveRefund(
     method: string;
     amountCents: number;
     refundedAt: Date;
+    businessDate: string;
   },
 ): Promise<void> {
   await tx.query(
-    'INSERT IGNORE INTO fiscal_refunds (refund_id, payment_id, order_id, method, amount_cents, refunded_at) VALUES (?, ?, ?, ?, ?, ?)',
-    [refund.refundId, refund.paymentId, refund.orderId, refund.method, refund.amountCents, refund.refundedAt],
+    'INSERT IGNORE INTO fiscal_refunds (refund_id, payment_id, order_id, method, amount_cents, refunded_at, business_date) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    [
+      refund.refundId,
+      refund.paymentId,
+      refund.orderId,
+      refund.method,
+      refund.amountCents,
+      refund.refundedAt,
+      refund.businessDate,
+    ],
   );
 }
 
@@ -73,4 +89,30 @@ export async function readOrderFacts(tx: PoolConnection, orderId: string): Promi
   const row = rows[0];
   if (row === undefined) return null;
   return { total_cents: Number(row['total_cents']), paid_cents: Number(row['paid_cents']) };
+}
+
+/** The closing of a shift, with its row locked until the transaction ends. */
+export async function lockShift(tx: PoolConnection, shiftId: string): Promise<Date | null> {
+  const [rows] = await tx.query<RowDataPacket[]>('SELECT closed_at FROM fiscal_shifts WHERE shift_id = ? FOR UPDATE', [
+    shiftId,
+  ]);
+  return rows[0] === undefined ? null : (rows[0]['closed_at'] as Date);
+}
+
+/** When the shift before this one closed: the start of the window of a shift report. Null for the first shift. */
+export async function previousShiftClose(tx: PoolConnection, closedAt: Date): Promise<Date | null> {
+  const [rows] = await tx.query<RowDataPacket[]>(
+    'SELECT MAX(closed_at) AS previous FROM fiscal_shifts WHERE closed_at < ?',
+    [closedAt],
+  );
+  return rows[0]?.['previous'] === null ? null : (rows[0]?.['previous'] as Date);
+}
+
+/** Whether the business day is closed, with its row locked until the transaction ends. */
+export async function lockDay(tx: PoolConnection, businessDate: string): Promise<boolean> {
+  const [rows] = await tx.query<RowDataPacket[]>(
+    'SELECT business_date FROM fiscal_days WHERE business_date = ? FOR UPDATE',
+    [businessDate],
+  );
+  return rows.length > 0;
 }

@@ -8,7 +8,9 @@ import {
 } from '@barpraza/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
+import { createAccountingService } from '../src/application/accounting.service.js';
 import { createInvoicesService } from '../src/application/invoices.service.js';
+import { createZReportsService } from '../src/application/z-reports.service.js';
 import { broker, ORIGIN } from './helpers.js';
 
 const pool = { query: () => Promise.resolve([[{ ok: 1 }], []]) } as unknown as DbPool;
@@ -24,6 +26,8 @@ beforeAll(async () => {
     logger: createLogger('silent'),
     broker,
     invoices: createInvoicesService({ issuerNif: '99999999R', qrBase: 'https://aeat.test/qr', now: () => new Date() }),
+    zReports: createZReportsService({ now: () => new Date() }),
+    accounting: createAccountingService({ client: { send: () => Promise.resolve() }, now: () => new Date() }),
     auth: createAuth({ jwksUrl: `${jwks.url}/jwks`, issuer: jwks.issuer }),
     staffCookie: 'bp_staff',
     csrfCookie: 'bp_csrf',

@@ -109,7 +109,8 @@ describe('fiscal.events consumer', () => {
       envelope('shift.closed', 'payments', { shift_id: 's1', expected_cash_cents: 5000, counted_cash_cents: 4990 }),
     );
     await publish(envelope('business_day.closed', 'ops', { venue_id: 'venue-1', business_date: '2026-12-20' }));
-    expect(await until('fiscal_payments')).toHaveLength(1);
+    const [payment] = await until('fiscal_payments');
+    expect(payment).toMatchObject({ payment_id: 'p1', method: 'cash', amount_cents: 1000 });
     expect((await until('fiscal_refunds'))[0]).toMatchObject({ refund_id: 'r1', amount_cents: 300 });
     expect((await until('fiscal_shifts'))[0]).toMatchObject({
       shift_id: 's1',

@@ -10,6 +10,7 @@ export function loadFiscalConfig(source: EnvSource = process.env) {
       ISSUER_NAME: z.string().min(1).default('Bar Praza'),
       AEAT_URL: z.url(),
       AEAT_QR_URL: z.url().default('https://prewww2.aeat.es/wlpl/TIKE-CONT/ValidarQR'),
+      ACCOUNTING_URL: z.url(),
       SUBMIT_POLL_MS: z.coerce.number().int().positive().default(15_000),
       JWKS_URL: z.url(),
       JWT_ISSUER: z.string().min(1),

@@ -2,7 +2,9 @@ import { createLogger, type Broker } from '@barpraza/service-kit';
 import { startMysql, type MysqlHandle, type TestDatabase } from '@barpraza/testing';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createAccountingService } from '../src/application/accounting.service.js';
 import { createInvoicesService } from '../src/application/invoices.service.js';
+import { createZReportsService } from '../src/application/z-reports.service.js';
 import { buildApp } from '../src/app.js';
 import { ORIGIN, startIdentity, type Identity } from './helpers.js';
 
@@ -33,6 +35,8 @@ const app = (up: boolean) =>
     logger: createLogger('silent'),
     broker: brokerUp(up),
     invoices: createInvoicesService({ issuerNif: '99999999R', qrBase: 'https://aeat.test/qr', now: () => new Date() }),
+    zReports: createZReportsService({ now: () => new Date() }),
+    accounting: createAccountingService({ client: { send: () => Promise.resolve() }, now: () => new Date() }),
     auth: identity.auth,
     staffCookie: '__Host-bp_s_at',
     csrfCookie: '__Host-bp_csrf',

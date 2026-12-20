@@ -1,10 +1,12 @@
 import { createService, pingBroker, pingDb, type Broker, type DbPool } from '@barpraza/service-kit';
 import type { Express } from 'express';
 import type { Logger } from 'pino';
+import type { AccountingService } from './application/accounting.service.js';
 import type { InvoicesService } from './application/invoices.service.js';
+import type { ZReportsService } from './application/z-reports.service.js';
 import { createGuards, type GuardDeps } from './http/guards.js';
 import { registerInvoiceRoutes } from './http/invoices.js';
-import { registerPendingRoutes } from './http/pending.js';
+import { registerReportRoutes } from './http/reports.js';
 
 export interface AppDeps extends GuardDeps {
   serviceName: string;
@@ -12,9 +14,11 @@ export interface AppDeps extends GuardDeps {
   logger: Logger;
   broker: Broker;
   invoices: InvoicesService;
+  zReports: ZReportsService;
+  accounting: AccountingService;
 }
 
-/** Builds bp-fiscal: the health routes of service-kit (/readyz checks MySQL and RabbitMQ) plus the invoice routes. */
+/** Builds bp-fiscal: the health routes of service-kit (/readyz checks MySQL and RabbitMQ) plus the invoice, Z report and accounting export routes. */
 export function buildApp(deps: AppDeps): Express {
   return createService({
     serviceName: deps.serviceName,
@@ -24,7 +28,7 @@ export function buildApp(deps: AppDeps): Express {
     routes: (app) => {
       const guards = createGuards(deps);
       registerInvoiceRoutes(app, { pool: deps.pool, service: deps.invoices, guards });
-      registerPendingRoutes(app, guards);
+      registerReportRoutes(app, { pool: deps.pool, zReports: deps.zReports, accounting: deps.accounting, guards });
     },
   });
 }

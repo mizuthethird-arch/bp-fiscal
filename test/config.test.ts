@@ -11,6 +11,7 @@ const base = {
   JWKS_URL: 'http://identity:3000/.well-known/jwks.json',
   JWT_ISSUER: 'https://identity.barpraza.test',
   CSRF_ALLOWED_ORIGINS: 'https://bp.localhost, https://admin.localhost',
+  ACCOUNTING_URL: 'http://wiremock:8080/accounting',
   AEAT_URL: 'http://wiremock:8080/aeat/wlpl/TIKE-CONT/ws/SistemaFacturacion/VerifactuSOAP',
 };
 
@@ -33,9 +34,12 @@ describe('loadFiscalConfig', () => {
     });
   });
 
-  it.each(['AEAT_URL', 'JWKS_URL', 'JWT_ISSUER', 'CSRF_ALLOWED_ORIGINS'])('refuses a missing %s', (name) => {
-    expect(() => loadFiscalConfig({ ...base, [name]: '' })).toThrow();
-  });
+  it.each(['AEAT_URL', 'ACCOUNTING_URL', 'JWKS_URL', 'JWT_ISSUER', 'CSRF_ALLOWED_ORIGINS'])(
+    'refuses a missing %s',
+    (name) => {
+      expect(() => loadFiscalConfig({ ...base, [name]: '' })).toThrow();
+    },
+  );
 
   it('refuses a poll that is not a positive number', () => {
     expect(() => loadFiscalConfig({ ...base, SUBMIT_POLL_MS: '0' })).toThrow();
