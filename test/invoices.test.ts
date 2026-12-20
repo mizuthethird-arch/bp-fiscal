@@ -176,7 +176,7 @@ describe('POST /orders/{id}/invoice', () => {
   it('counts a refund against what is paid', async () => {
     await seedOrder(db.pool, 'order-1', 1100);
     await db.pool.query(
-      "INSERT INTO fiscal_refunds (refund_id, payment_id, order_id, method, amount_cents, refunded_at) VALUES ('r1', 'pay-order-1', 'order-1', 'cash', 100, NOW())",
+      "INSERT INTO fiscal_refunds (refund_id, payment_id, order_id, method, amount_cents, refunded_at, business_date) VALUES ('r1', 'pay-order-1', 'order-1', 'cash', 100, NOW(), CURDATE())",
     );
     expect((await issue('order-1')).status).toBe(409);
   });
@@ -464,14 +464,5 @@ describe('access', () => {
   it('never caches an answer', async () => {
     const res = await asStaff(app(), 'get', '/api/v1/invoices', manager);
     expect(res.headers['cache-control']).toBe('no-store');
-  });
-});
-
-describe('routes that wait for T221', () => {
-  it('answers 404 to the Z report and the accounting export for staff who are allowed', async () => {
-    const owner = await identity.sign(['shifts.manage', 'fiscal.manage']);
-    const z = await asStaff(app(), 'post', '/api/v1/z-reports', owner).send({});
-    const exportRes = await asStaff(app(), 'post', '/api/v1/accounting/exports', owner).send({});
-    expect([z.status, exportRes.status]).toEqual([404, 404]);
   });
 });

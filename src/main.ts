@@ -6,9 +6,12 @@ import {
   createRelay,
   listenForShutdown,
 } from '@barpraza/service-kit';
+import { createHttpAccountingClient } from './adapters/accounting-http.js';
 import { createSoapAeatClient } from './adapters/aeat-soap.js';
+import { createAccountingService } from './application/accounting.service.js';
 import { createInvoicesService } from './application/invoices.service.js';
 import { createSubmitter, createSubmitWorker } from './application/submitter.js';
+import { createZReportsService } from './application/z-reports.service.js';
 import { buildApp } from './app.js';
 import { loadFiscalConfig } from './config.js';
 import { startFiscalConsumer } from './consumers/fiscal.consumer.js';
@@ -50,6 +53,8 @@ const server = buildApp({
   logger,
   broker,
   invoices: createInvoicesService({ issuerNif: config.ISSUER_NIF, qrBase: config.AEAT_QR_URL, now }),
+  zReports: createZReportsService({ now }),
+  accounting: createAccountingService({ client: createHttpAccountingClient({ url: config.ACCOUNTING_URL }), now }),
   auth: createAuth({ jwksUrl: config.JWKS_URL, issuer: config.JWT_ISSUER, staffCookie: config.STAFF_COOKIE }),
   staffCookie: config.STAFF_COOKIE,
   csrfCookie: config.CSRF_COOKIE,

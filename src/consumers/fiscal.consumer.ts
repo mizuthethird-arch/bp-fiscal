@@ -33,6 +33,7 @@ export async function handleFiscalEvent(event: EventEnvelope, tx: PoolConnection
         method: event.data.method,
         amountCents: event.data.amount_cents,
         paidAt: at,
+        businessDate: businessDateOf(at),
       });
       return;
     case 'payment.refunded':
@@ -43,6 +44,7 @@ export async function handleFiscalEvent(event: EventEnvelope, tx: PoolConnection
         method: event.data.method,
         amountCents: event.data.amount_cents,
         refundedAt: at,
+        businessDate: businessDateOf(at),
       });
       return;
     case 'shift.closed':
