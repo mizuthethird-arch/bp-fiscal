@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<env:Envelope xmlns:env="http://schemas.xmlsoap.org/soap/envelope/">
+  <env:Body>
+    <sfR:RespuestaRegFactuSistemaFacturacion
+      xmlns:sfR="https://www2.agenciatributaria.gob.es/static_files/common/internet/dep/aplicaciones/es/aeat/tike/cont/ws/RespuestaSuministro.xsd"
+      xmlns:sf="https://www2.agenciatributaria.gob.es/static_files/common/internet/dep/aplicaciones/es/aeat/tike/cont/ws/SuministroInformacion.xsd">
+      <sfR:CSV>DEVCSV0000000001</sfR:CSV>
+      <sfR:DatosPresentacion>
+        <sf:NIFPresentador>99999999R</sf:NIFPresentador>
+        <sf:TimestampPresentacion>2026-11-22T10:00:00+01:00</sf:TimestampPresentacion>
+      </sfR:DatosPresentacion>
+      <sfR:Cabecera>
+        <sf:ObligadoEmision>
+          <sf:NombreRazon>Bar Praza Dev</sf:NombreRazon>
+          <sf:NIF>99999999R</sf:NIF>
+        </sf:ObligadoEmision>
+      </sfR:Cabecera>
+      <sfR:TiempoEsperaEnvio>60</sfR:TiempoEsperaEnvio>
+      <sfR:EstadoEnvio>Correcto</sfR:EstadoEnvio>
+      <sfR:RespuestaLinea>
+        <sfR:IDFactura>
+          <sf:IDEmisorFactura>99999999R</sf:IDEmisorFactura>
+          <sf:NumSerieFactura>DEV-0001</sf:NumSerieFactura>
+          <sf:FechaExpedicionFactura>22-11-2026</sf:FechaExpedicionFactura>
+        </sfR:IDFactura>
+        <sfR:Operacion>
+          <sf:TipoOperacion>Alta</sf:TipoOperacion>
+        </sfR:Operacion>
+        <sfR:EstadoRegistro>Correcto</sfR:EstadoRegistro>
+      </sfR:RespuestaLinea>
+    </sfR:RespuestaRegFactuSistemaFacturacion>
+  </env:Body>
+</env:Envelope>

@@ -21,7 +21,7 @@ async function schema(): Promise<string[]> {
   const shows: string[] = [];
   for (const name of names.sort()) {
     const [rows] = await db.pool.query<RowDataPacket[]>(`SHOW CREATE TABLE \`${name}\``);
-    shows.push(String(rows[0]?.['Create Table']));
+    shows.push(String(rows[0]?.['Create Table']).replace(/ AUTO_INCREMENT=\d+/, ''));
   }
   return shows;
 }
@@ -48,9 +48,53 @@ describe('migrations', () => {
     expect(rows.map((row) => String(row['Field']))).toEqual(['key', 'scope', 'request_hash', 'response', 'expires_at']);
   });
 
+  it('creates the fiscal tables and starts the counters and the chain at zero', async () => {
+    const [tables] = await db.pool.query<RowDataPacket[]>('SHOW TABLES');
+    const names = tables.map((row) => String(Object.values(row)[0]));
+    expect(names).toEqual(
+      expect.arrayContaining([
+        'invoices',
+        'verifactu_records',
+        'invoice_counters',
+        'record_chain',
+        'fiscal_orders',
+        'fiscal_payments',
+        'fiscal_refunds',
+        'fiscal_shifts',
+        'fiscal_days',
+      ]),
+    );
+    const [counters] = await db.pool.query<RowDataPacket[]>(
+      'SELECT series, last_number FROM invoice_counters ORDER BY series',
+    );
+    expect(counters.map((row) => [row['series'], row['last_number']])).toEqual([
+      ['F', 0],
+      ['R', 0],
+      ['S', 0],
+    ]);
+    const [chain] = await db.pool.query<RowDataPacket[]>('SELECT id, last_hash FROM record_chain');
+    expect(chain).toHaveLength(1);
+    expect(chain[0]?.['last_hash']).toBeNull();
+  });
+
+  it('refuses a repeated number in a series and a second rectification of one invoice', async () => {
+    const insert = (id: string, number: number, rectifies: string | null) =>
+      db.pool.query(
+        "INSERT INTO invoices (id, order_id, series, number, kind, rectifies_id, issued_at, business_date, base_cents, vat_cents, total_cents) VALUES (?, 'o', 'S', ?, 'simplified', ?, NOW(), CURDATE(), 1, 1, 2)",
+        [id, number, rectifies],
+      );
+    await insert('00000000-0000-4000-8000-000000000001', 1, null);
+    await expect(insert('00000000-0000-4000-8000-000000000002', 1, null)).rejects.toThrow();
+    await insert('00000000-0000-4000-8000-000000000003', 2, '00000000-0000-4000-8000-000000000001');
+    await expect(
+      insert('00000000-0000-4000-8000-000000000004', 3, '00000000-0000-4000-8000-000000000001'),
+    ).rejects.toThrow();
+    await db.pool.query('DELETE FROM invoices');
+  });
+
   it('gives the same schema after up, down and up', async () => {
     const first = await schema();
-    await migrateDown(db.pool, 2, 'migrations');
+    await migrateDown(db.pool, 3, 'migrations');
     expect(await schema()).toEqual([]);
     await runMigrations(db.pool, 'migrations');
     expect(await schema()).toEqual(first);

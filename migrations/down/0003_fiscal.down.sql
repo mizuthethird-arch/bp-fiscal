@@ -1,0 +1,9 @@
+DROP TABLE verifactu_records;
+DROP TABLE invoices;
+DROP TABLE record_chain;
+DROP TABLE invoice_counters;
+DROP TABLE fiscal_days;
+DROP TABLE fiscal_shifts;
+DROP TABLE fiscal_refunds;
+DROP TABLE fiscal_payments;
+DROP TABLE fiscal_orders;
