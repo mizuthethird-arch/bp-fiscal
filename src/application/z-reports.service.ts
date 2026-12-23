@@ -3,7 +3,7 @@ import type { PoolConnection } from 'mysql2/promise';
 import { businessDateOf } from '../domain/dates.js';
 import type { ZReport } from '../domain/reports.js';
 import { lockDay, lockShift, previousShiftClose } from '../infrastructure/facts.repository.js';
-import { insertZReport, readZReport, totalsOf } from '../infrastructure/reports.repository.js';
+import { firstPaymentDate, insertZReport, readZReport, totalsOf } from '../infrastructure/reports.repository.js';
 import { audit, refused, type Actor, type Refused } from './actor.js';
 
 export type ZReportInput = { scope: 'shift'; shift_id: string } | { scope: 'day'; business_date: string };
@@ -39,7 +39,7 @@ export function createZReportsService(settings: { now: () => Date }): ZReportsSe
         scope: input.scope,
         periodKey: key,
         shiftId: input.scope === 'shift' ? key : null,
-        businessDate: closedAt === null ? key : businessDateOf(closedAt),
+        businessDate: closedAt === null ? key : ((await firstPaymentDate(tx, window)) ?? businessDateOf(closedAt)),
         generatedAt: settings.now(),
       });
       await audit(tx, actor, {

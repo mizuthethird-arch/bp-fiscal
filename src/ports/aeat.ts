@@ -1,4 +1,5 @@
 import type { InvoiceType } from '../domain/record-hash.js';
+import type { VatLine } from '../domain/vat.js';
 
 export interface AeatRecord {
   series: string;
@@ -6,6 +7,7 @@ export interface AeatRecord {
   date: string;
   type: InvoiceType;
   vatCents: number;
+  vatLines: VatLine[];
   totalCents: number;
   previousHash: string | null;
   hash: string;

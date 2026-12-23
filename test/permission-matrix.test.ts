@@ -9,9 +9,10 @@ import {
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { createAccountingService } from '../src/application/accounting.service.js';
+import { createChainService } from '../src/application/chain.service.js';
 import { createInvoicesService } from '../src/application/invoices.service.js';
 import { createZReportsService } from '../src/application/z-reports.service.js';
-import { broker, ORIGIN } from './helpers.js';
+import { broker, fakeStore, okAccounting, ORIGIN } from './helpers.js';
 
 const pool = { query: () => Promise.resolve([[{ ok: 1 }], []]) } as unknown as DbPool;
 
@@ -27,7 +28,8 @@ beforeAll(async () => {
     broker,
     invoices: createInvoicesService({ issuerNif: '99999999R', qrBase: 'https://aeat.test/qr', now: () => new Date() }),
     zReports: createZReportsService({ now: () => new Date() }),
-    accounting: createAccountingService({ client: { send: () => Promise.resolve() }, now: () => new Date() }),
+    accounting: createAccountingService({ exporter: okAccounting, store: fakeStore, now: () => new Date() }),
+    chain: createChainService({ pool, issuerNif: '99999999R' }),
     auth: createAuth({ jwksUrl: `${jwks.url}/jwks`, issuer: jwks.issuer }),
     staffCookie: 'bp_staff',
     csrfCookie: 'bp_csrf',

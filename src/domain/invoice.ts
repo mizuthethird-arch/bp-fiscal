@@ -1,4 +1,5 @@
 import type { InvoiceType } from './record-hash.js';
+import type { VatLine } from './vat.js';
 
 export type InvoiceKind = 'simplified' | 'full' | 'rectifying';
 export type AeatStatus = 'pending' | 'accepted' | 'rejected';
@@ -14,6 +15,7 @@ export interface Invoice {
   base_cents: number;
   vat_cents: number;
   total_cents: number;
+  vat_lines: VatLine[];
   hash: string;
   previous_hash: string | null;
   qr_url: string;

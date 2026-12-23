@@ -22,6 +22,7 @@ export async function handleFiscalEvent(event: EventEnvelope, tx: PoolConnection
       await saveCollectedOrder(tx, {
         orderId: event.data.order_id,
         totalCents: event.data.total_cents,
+        vatLines: event.data.vat_lines ?? null,
         collectedAt: at,
         businessDate: businessDateOf(at),
       });

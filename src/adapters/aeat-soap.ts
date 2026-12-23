@@ -1,5 +1,6 @@
 import { aeatDate } from '../domain/dates.js';
 import { euros } from '../domain/money.js';
+import type { VatLine } from '../domain/vat.js';
 import type { AeatAnswer, AeatClient, AeatRecord } from '../ports/aeat.js';
 
 export interface SoapSettings {
@@ -17,6 +18,9 @@ function tag(xml: string, name: string): string | null {
   return match?.[1] ?? null;
 }
 
+const vatDetail = (line: VatLine): string =>
+  `<sf:DetalleDesglose><sf:Impuesto>01</sf:Impuesto><sf:ClaveRegimen>01</sf:ClaveRegimen><sf:CalificacionOperacion>S1</sf:CalificacionOperacion><sf:TipoImpositivo>${euros(line.vat_rate_bp)}</sf:TipoImpositivo><sf:BaseImponibleOimporteNoSujeto>${euros(line.base_cents)}</sf:BaseImponibleOimporteNoSujeto><sf:CuotaRepercutida>${euros(line.vat_cents)}</sf:CuotaRepercutida></sf:DetalleDesglose>`;
+
 /** The SOAP envelope of one RegistroAlta, chained to the previous record. */
 export function buildEnvelope(settings: Pick<SoapSettings, 'issuerNif' | 'issuerName'>, record: AeatRecord): string {
   const chain =
@@ -31,10 +35,12 @@ export function buildEnvelope(settings: Pick<SoapSettings, 'issuerNif' | 'issuer
 <sf:RegistroFactura><sf:RegistroAlta>
 <sf:IDFactura><sf:IDEmisorFactura>${escapeXml(settings.issuerNif)}</sf:IDEmisorFactura><sf:NumSerieFactura>${record.series}-${String(record.number)}</sf:NumSerieFactura><sf:FechaExpedicionFactura>${aeatDate(record.date)}</sf:FechaExpedicionFactura></sf:IDFactura>
 <sf:TipoFactura>${record.type}</sf:TipoFactura>
+<sf:Desglose>${record.vatLines.map(vatDetail).join('')}</sf:Desglose>
 <sf:CuotaTotal>${euros(record.vatCents)}</sf:CuotaTotal>
 <sf:ImporteTotal>${euros(record.totalCents)}</sf:ImporteTotal>
 <sf:Encadenamiento>${chain}</sf:Encadenamiento>
 <sf:FechaHoraHusoGenRegistro>${record.generatedAt}</sf:FechaHoraHusoGenRegistro>
+<sf:TipoHuella>01</sf:TipoHuella>
 <sf:Huella>${record.hash}</sf:Huella>
 </sf:RegistroAlta></sf:RegistroFactura>
 </sf:RegFactuSistemaFacturacion>

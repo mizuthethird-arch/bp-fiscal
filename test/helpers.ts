@@ -9,7 +9,9 @@ import { buildApp } from '../src/app.js';
 import { createAccountingService } from '../src/application/accounting.service.js';
 import { createInvoicesService } from '../src/application/invoices.service.js';
 import { createZReportsService } from '../src/application/z-reports.service.js';
-import type { AccountingClient } from '../src/ports/accounting.js';
+import { createChainService } from '../src/application/chain.service.js';
+import type { RateTotal } from '../src/domain/vat.js';
+import type { AccountingExporter } from '../src/ports/accounting.js';
 
 export const ORIGIN = 'https://bp.localhost';
 export const CSRF = 'fiscal-csrf';
@@ -65,10 +67,16 @@ export type Identity = Awaited<ReturnType<typeof startIdentity>>;
 export const clock = { at: new Date('2026-12-20T10:00:00.000Z') };
 
 /** An accounting system that accepts everything. */
-export const okAccounting: AccountingClient = { send: () => Promise.resolve() };
+export const okAccounting: AccountingExporter = { export: () => Promise.resolve(null) };
+
+/** A bucket whose links say what was signed. */
+export const fakeStore = {
+  signedGetUrl: (key: string, seconds: number) =>
+    Promise.resolve(`https://files.test/${key}?expires=${String(seconds)}`),
+};
 
 /** The app under test, wired like main.ts, with a clock the tests move. */
-export function testApp(identity: Identity, pool: DbPool, accountingClient: AccountingClient = okAccounting): Express {
+export function testApp(identity: Identity, pool: DbPool, exporter: AccountingExporter = okAccounting): Express {
   return buildApp({
     serviceName: 'bp-fiscal',
     pool,
@@ -76,7 +84,8 @@ export function testApp(identity: Identity, pool: DbPool, accountingClient: Acco
     broker,
     invoices: createInvoicesService({ issuerNif: ISSUER_NIF, qrBase: QR_BASE, now: () => clock.at }),
     zReports: createZReportsService({ now: () => clock.at }),
-    accounting: createAccountingService({ client: accountingClient, now: () => clock.at }),
+    accounting: createAccountingService({ exporter, store: fakeStore, now: () => clock.at }),
+    chain: createChainService({ pool, issuerNif: ISSUER_NIF }),
     auth: identity.auth,
     staffCookie: '__Host-bp_s_at',
     csrfCookie: '__Host-bp_csrf',
@@ -100,10 +109,11 @@ export async function seedOrder(
   totalCents: number,
   paidCents = totalCents,
   paidAt = '2026-12-20 10:00:00',
+  vatLines: RateTotal[] | null = null,
 ): Promise<void> {
   await pool.query(
-    "INSERT INTO fiscal_orders (order_id, total_cents, collected_at, business_date) VALUES (?, ?, '2026-12-20 10:00:00', '2026-12-20')",
-    [orderId, totalCents],
+    "INSERT INTO fiscal_orders (order_id, total_cents, vat_lines, collected_at, business_date) VALUES (?, ?, ?, '2026-12-20 10:00:00', '2026-12-20')",
+    [orderId, totalCents, vatLines === null ? null : JSON.stringify(vatLines)],
   );
   if (paidCents > 0) {
     await pool.query(
@@ -114,6 +124,7 @@ export async function seedOrder(
 }
 
 export const TABLES = [
+  'verifactu_submissions',
   'verifactu_records',
   'invoices',
   'fiscal_refunds',

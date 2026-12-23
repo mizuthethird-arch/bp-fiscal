@@ -1,10 +1,7 @@
-export type AccountingTarget = 'holded' | 'a3' | 'quickbooks';
+import type { VatLine } from './vat.js';
 
-export interface ZVatLine {
-  vat_rate_bp: number;
-  base_cents: number;
-  vat_cents: number;
-}
+export const ACCOUNTING_TARGETS = ['csv', 'holded', 'a3', 'quickbooks'] as const;
+export type AccountingTarget = (typeof ACCOUNTING_TARGETS)[number];
 
 export interface ZReport {
   id: string;
@@ -21,7 +18,7 @@ export interface ZReport {
   cash_cents: number;
   card_cents: number;
   refunds_cents: number;
-  vat_lines: ZVatLine[];
+  vat_lines: VatLine[];
 }
 
 export interface AccountingExport {
@@ -32,7 +29,23 @@ export interface AccountingExport {
   status: 'sent' | 'failed';
   invoice_count: number;
   total_cents: number;
+  /** Where the file is in the bucket, null when the export has none. */
+  file_key: string | null;
   created_at: string;
+}
+
+/** An invoice as the accounting systems get it. */
+export interface ExportInvoice {
+  number: string;
+  date: string;
+  kind: string;
+  rectifies: string | null;
+  base_cents: number;
+  vat_cents: number;
+  total_cents: number;
+  vat_lines: VatLine[];
+  customer_name: string | null;
+  customer_nif: string | null;
 }
 
 /** The period a Z report adds up: the time between two shift closings, or one business date. */

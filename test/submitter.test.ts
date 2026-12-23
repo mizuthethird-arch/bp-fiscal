@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { startMysql, type MysqlHandle, type TestDatabase } from '@barpraza/testing';
 import type { RowDataPacket } from 'mysql2';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createSubmitter, createSubmitWorker, MAX_ATTEMPTS } from '../src/application/submitter.js';
+import { createSubmitter, createSubmitWorker } from '../src/application/submitter.js';
 import type { AeatClient, AeatRecord } from '../src/ports/aeat.js';
 import { asStaff, resetFiscal, seedOrder, startIdentity, testApp, type Identity } from './helpers.js';
 
@@ -34,7 +34,7 @@ async function issueInvoices(count: number): Promise<void> {
 }
 const records = async () => {
   const [rows] = await db.pool.query<RowDataPacket[]>(
-    'SELECT r.*, i.number FROM verifactu_records r JOIN invoices i ON i.id = r.invoice_id ORDER BY i.number',
+    'SELECT s.*, i.number FROM verifactu_submissions s JOIN verifactu_records r ON r.id = s.record_id JOIN invoices i ON i.id = r.invoice_id ORDER BY i.number',
   );
   return rows;
 };
@@ -57,6 +57,7 @@ describe('createSubmitter', () => {
       date: '2026-12-20',
       type: 'F2',
       vatCents: 100,
+      vatLines: [{ vat_rate_bp: 1000, base_cents: 1000, vat_cents: 100 }],
       totalCents: 1100,
       previousHash: null,
     });
@@ -92,12 +93,25 @@ describe('createSubmitter', () => {
     expect((await records())[0]?.['aeat_message']).toBe('boom');
   });
 
-  it('stops trying a record after the maximum number of attempts', async () => {
-    await issueInvoices(1);
-    await db.pool.query('UPDATE verifactu_records SET attempts = ?', [MAX_ATTEMPTS]);
-    const submit = vi.fn(() => Promise.resolve({ accepted: true, message: null }));
-    expect(await createSubmitter({ pool: db.pool, client: { submit }, now }).submitPending()).toBe(0);
-    expect(submit).not.toHaveBeenCalled();
+  it('sends every record in order after an outage of many rounds, with the chain intact', async () => {
+    await issueInvoices(3);
+    const sent: AeatRecord[] = [];
+    let down = true;
+    const client: AeatClient = {
+      submit: (record) => {
+        if (down) return Promise.reject(new Error('503'));
+        sent.push(record);
+        return Promise.resolve({ accepted: true, message: null });
+      },
+    };
+    const submitter = createSubmitter({ pool: db.pool, client, now });
+    for (let round = 0; round < 12; round += 1) expect(await submitter.submitPending()).toBe(0);
+    down = false;
+    expect(await submitter.submitPending()).toBe(3);
+    expect(sent.map((record) => record.number)).toEqual([1, 2, 3]);
+    expect(sent.slice(1).map((record) => record.previousHash)).toEqual(sent.slice(0, 2).map((record) => record.hash));
+    const [events] = await db.pool.query<RowDataPacket[]>("SELECT id FROM outbox WHERE type = 'fiscal.record_created'");
+    expect(events).toHaveLength(3);
   });
 
   it('does not send a settled record again', async () => {

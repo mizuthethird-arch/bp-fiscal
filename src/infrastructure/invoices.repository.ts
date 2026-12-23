@@ -1,9 +1,11 @@
 import type { PoolConnection, RowDataPacket } from 'mysql2/promise';
 import type { AeatStatus, Invoice, InvoiceKind, VeriFactuRecord } from '../domain/invoice.js';
+import type { VatLine } from '../domain/vat.js';
 
 const SELECT = `SELECT i.id, i.seq, i.order_id, i.series, i.number, i.kind, i.rectifies_id, i.issued_at, i.base_cents,
-  i.vat_cents, i.total_cents, i.customer_name, i.customer_nif, r.hash, r.previous_hash, r.qr_url, r.aeat_status
-  FROM invoices i JOIN verifactu_records r ON r.invoice_id = i.id`;
+  i.vat_cents, i.total_cents, i.vat_lines, i.customer_name, i.customer_nif, r.hash, r.previous_hash, r.qr_url,
+  s.aeat_status
+  FROM invoices i JOIN verifactu_records r ON r.invoice_id = i.id JOIN verifactu_submissions s ON s.record_id = r.id`;
 
 function toInvoice(row: RowDataPacket): Invoice {
   return {
@@ -17,6 +19,7 @@ function toInvoice(row: RowDataPacket): Invoice {
     base_cents: Number(row['base_cents']),
     vat_cents: Number(row['vat_cents']),
     total_cents: Number(row['total_cents']),
+    vat_lines: row['vat_lines'] as VatLine[],
     hash: String(row['hash']),
     previous_hash: row['previous_hash'] === null ? null : String(row['previous_hash']),
     qr_url: String(row['qr_url']),
@@ -56,18 +59,21 @@ export interface NewInvoice {
   kind: InvoiceKind;
   rectifiesId: string | null;
   issuedAt: Date;
+  issuedOn: string;
   businessDate: string;
   baseCents: number;
   vatCents: number;
   totalCents: number;
+  vatLines: VatLine[];
   customer: { name: string; nif: string } | null;
   reason: string | null;
 }
 
 export async function insertInvoice(tx: PoolConnection, invoice: NewInvoice): Promise<void> {
   await tx.query(
-    `INSERT INTO invoices (id, order_id, series, number, kind, rectifies_id, issued_at, business_date, base_cents,
-       vat_cents, total_cents, customer_name, customer_nif, reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO invoices (id, order_id, series, number, kind, rectifies_id, issued_at, issued_on, business_date,
+       base_cents, vat_cents, total_cents, vat_lines, customer_name, customer_nif, reason)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       invoice.id,
       invoice.orderId,
@@ -76,10 +82,12 @@ export async function insertInvoice(tx: PoolConnection, invoice: NewInvoice): Pr
       invoice.kind,
       invoice.rectifiesId,
       invoice.issuedAt,
+      invoice.issuedOn,
       invoice.businessDate,
       invoice.baseCents,
       invoice.vatCents,
       invoice.totalCents,
+      JSON.stringify(invoice.vatLines),
       invoice.customer?.name ?? null,
       invoice.customer?.nif ?? null,
       invoice.reason,
@@ -95,6 +103,7 @@ export async function insertRecord(
     'INSERT INTO verifactu_records (id, invoice_id, hash, previous_hash, qr_url, created_at) VALUES (?, ?, ?, ?, ?, ?)',
     [record.id, record.invoiceId, record.hash, record.previousHash, record.qrUrl, record.createdAt],
   );
+  await tx.query('INSERT INTO verifactu_submissions (record_id) VALUES (?)', [record.id]);
 }
 
 /** Finds an invoice by id and locks its row until the transaction ends. */
@@ -154,7 +163,11 @@ export async function readRecord(
   conn: Pick<PoolConnection, 'query'>,
   invoiceId: string,
 ): Promise<VeriFactuRecord | null> {
-  const [rows] = await conn.query<RowDataPacket[]>('SELECT * FROM verifactu_records WHERE invoice_id = ?', [invoiceId]);
+  const [rows] = await conn.query<RowDataPacket[]>(
+    `SELECT r.id, r.invoice_id, r.kind, r.hash, r.previous_hash, s.aeat_status, s.submitted_at, s.aeat_message
+     FROM verifactu_records r JOIN verifactu_submissions s ON s.record_id = r.id WHERE r.invoice_id = ?`,
+    [invoiceId],
+  );
   const row = rows[0];
   if (row === undefined) return null;
   const submitted = row['submitted_at'] as Date | null;
@@ -168,4 +181,26 @@ export async function readRecord(
     submitted_at: submitted === null ? null : submitted.toISOString(),
     aeat_message: row['aeat_message'] === null ? null : String(row['aeat_message']),
   };
+}
+
+export interface ChainRow {
+  series: string;
+  number: number;
+  kind: InvoiceKind;
+  issued_on: string;
+  vat_cents: number;
+  total_cents: number;
+  hash: string | null;
+  previous_hash: string | null;
+  created_at: Date | null;
+}
+
+/** Every invoice with its record, oldest first. The record fields are null when the record is gone. */
+export async function readChain(conn: Pick<PoolConnection, 'query'>): Promise<ChainRow[]> {
+  const [rows] = await conn.query<(ChainRow & RowDataPacket)[]>(
+    `SELECT i.series, i.number, i.kind, DATE_FORMAT(i.issued_on, '%Y-%m-%d') AS issued_on, i.vat_cents, i.total_cents,
+       r.hash, r.previous_hash, r.created_at
+     FROM invoices i LEFT JOIN verifactu_records r ON r.invoice_id = i.id ORDER BY i.seq`,
+  );
+  return rows;
 }

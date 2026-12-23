@@ -3,6 +3,7 @@ import type { Express, Response } from 'express';
 import { z } from 'zod';
 import type { AccountingService } from '../application/accounting.service.js';
 import type { ZReportsService } from '../application/z-reports.service.js';
+import { ACCOUNTING_TARGETS } from '../domain/reports.js';
 import { actorOf } from './actor.js';
 import { Refusal, refuse } from './body.js';
 import { retryOnDeadlock } from './deadlock.js';
@@ -14,7 +15,7 @@ const zInput = z.discriminatedUnion('scope', [
   z.strictObject({ scope: z.literal('day'), business_date: z.iso.date() }),
 ]);
 const exportInput = z
-  .strictObject({ target: z.enum(['holded', 'a3', 'quickbooks']), from: z.iso.date(), to: z.iso.date() })
+  .strictObject({ target: z.enum(ACCOUNTING_TARGETS), from: z.iso.date(), to: z.iso.date() })
   .refine(({ from, to }) => from <= to && (Date.parse(to) - Date.parse(from)) / 86_400_000 < MAX_DAYS);
 
 export interface ReportRouteDeps {
@@ -57,7 +58,7 @@ export function registerReportRoutes(app: Express, { pool, zReports, accounting,
         throw new Refusal(
           422,
           'validation_error',
-          `target is holded, a3 or quickbooks, and from and to are dates at most ${String(MAX_DAYS)} days apart`,
+          `target is csv, a3, holded or quickbooks, and from and to are dates at most ${String(MAX_DAYS)} days apart`,
         );
       }
       return {

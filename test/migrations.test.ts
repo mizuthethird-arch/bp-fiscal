@@ -80,7 +80,7 @@ describe('migrations', () => {
   it('refuses a repeated number in a series and a second rectification of one invoice', async () => {
     const insert = (id: string, number: number, rectifies: string | null) =>
       db.pool.query(
-        "INSERT INTO invoices (id, order_id, series, number, kind, rectifies_id, issued_at, business_date, base_cents, vat_cents, total_cents) VALUES (?, 'o', 'S', ?, 'simplified', ?, NOW(), CURDATE(), 1, 1, 2)",
+        "INSERT INTO invoices (id, order_id, series, number, kind, rectifies_id, issued_at, issued_on, business_date, base_cents, vat_cents, total_cents, vat_lines) VALUES (?, 'o', 'S', ?, 'simplified', ?, NOW(), CURDATE(), CURDATE(), 1, 1, 2, '[]')",
         [id, number, rectifies],
       );
     await insert('00000000-0000-4000-8000-000000000001', 1, null);
@@ -92,9 +92,31 @@ describe('migrations', () => {
     await db.pool.query('DELETE FROM invoices');
   });
 
+  it('keeps the invoices and the answers of the AEAT when an older database is upgraded', async () => {
+    await migrateDown(db.pool, 1, 'migrations');
+    await db.pool.query(
+      "INSERT INTO invoices (id, order_id, series, number, kind, issued_at, business_date, base_cents, vat_cents, total_cents) VALUES ('i1', 'o', 'S', 1, 'simplified', '2026-12-20 10:00:00', '2026-12-20', 1000, 100, 1100)",
+    );
+    await db.pool.query(
+      "INSERT INTO verifactu_records (id, invoice_id, hash, qr_url, aeat_status, attempts, created_at) VALUES ('r1', 'i1', 'h', 'q', 'accepted', 2, '2026-12-20 10:00:00')",
+    );
+    await runMigrations(db.pool, 'migrations');
+    const [invoices] = await db.pool.query<RowDataPacket[]>(
+      'SELECT vat_lines, issued_on = business_date AS same FROM invoices',
+    );
+    expect(invoices[0]).toEqual({ vat_lines: [{ vat_rate_bp: 1000, base_cents: 1000, vat_cents: 100 }], same: 1 });
+    const [submissions] = await db.pool.query<RowDataPacket[]>(
+      'SELECT record_id, aeat_status, attempts FROM verifactu_submissions',
+    );
+    expect(submissions).toEqual([{ record_id: 'r1', aeat_status: 'accepted', attempts: 2 }]);
+    for (const table of ['verifactu_submissions', 'verifactu_records', 'invoices']) {
+      await db.pool.query(`DELETE FROM ${table}`);
+    }
+  });
+
   it('gives the same schema after up, down and up', async () => {
     const first = await schema();
-    await migrateDown(db.pool, 4, 'migrations');
+    await migrateDown(db.pool, 5, 'migrations');
     expect(await schema()).toEqual([]);
     await runMigrations(db.pool, 'migrations');
     expect(await schema()).toEqual(first);
