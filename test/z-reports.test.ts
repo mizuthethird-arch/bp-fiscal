@@ -91,6 +91,42 @@ describe('POST /z-reports for a business day', () => {
     });
   });
 
+  it('splits the VAT by rate, 10% and 21%, in cents', async () => {
+    await seedOrder(db.pool, 'mixed', 2310, 2310, '2026-12-20 10:00:00', [
+      { vat_rate_bp: 2100, total_cents: 1210 },
+      { vat_rate_bp: 1000, total_cents: 1100 },
+    ]);
+    await seedOrder(db.pool, 'food', 550);
+    const mixed = await issue('mixed');
+    await issue('food');
+    const lines = [
+      { vat_rate_bp: 1000, base_cents: 1000, vat_cents: 100 },
+      { vat_rate_bp: 2100, base_cents: 1000, vat_cents: 210 },
+    ];
+    expect(mixed.body).toMatchObject({ base_cents: 2000, vat_cents: 310, total_cents: 2310, vat_lines: lines });
+    await closeDay('2026-12-20');
+    const res = await zReport({ scope: 'day', business_date: '2026-12-20' });
+    expectMatchesOpenApi(res, 'fiscal', 'postZReports');
+    expect(res.body).toMatchObject({
+      base_cents: 2500,
+      vat_cents: 360,
+      total_cents: 2860,
+      cash_cents: 2860,
+      vat_lines: [{ vat_rate_bp: 1000, base_cents: 1500, vat_cents: 150 }, lines[1]],
+    });
+  });
+
+  it('keeps a sale after midnight in the business day that is still open', async () => {
+    await seedOrder(db.pool, 'late', 1100);
+    clock.at = new Date('2026-12-21T00:30:00.000Z');
+    const invoice = await issue('late');
+    expect(invoice.body.qr_url).toContain('fecha=21-12-2026');
+    await closeDay('2026-12-20');
+    await closeDay('2026-12-21');
+    expect((await zReport({ scope: 'day', business_date: '2026-12-20' })).body.invoice_count).toBe(1);
+    expect((await zReport({ scope: 'day', business_date: '2026-12-21' })).body.invoice_count).toBe(0);
+  });
+
   it('counts a corrective invoice with its negative amounts and leaves the numbers of the ticket series alone', async () => {
     await dayWithSales();
     const first = (await rows('SELECT id FROM invoices ORDER BY number LIMIT 1'))[0]?.['id'];
@@ -194,6 +230,15 @@ describe('POST /z-reports for a shift', () => {
       card_cents: 2200,
     });
     expect(evening.body.cash_cents).toBe(0);
+  });
+
+  it('dates a shift that closes after 02:00 on the day it started', async () => {
+    await seedOrder(db.pool, 'a', 1100, 1100, '2026-12-20 20:00:00');
+    clock.at = new Date('2026-12-20T23:40:00.000Z');
+    await issue('a');
+    await closeShift('night', '2026-12-21 01:30:00');
+    const res = await zReport({ scope: 'shift', shift_id: 'night' });
+    expect(res.body).toMatchObject({ business_date: '2026-12-20', invoice_count: 1, cash_cents: 1100 });
   });
 
   it('answers 409 period_not_closed for a shift that never closed', async () => {

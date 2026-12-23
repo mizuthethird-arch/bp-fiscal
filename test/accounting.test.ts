@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expectMatchesOpenApi, startMysql, type MysqlHandle, type TestDatabase } from '@barpraza/testing';
 import type { RowDataPacket } from 'mysql2';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AccountingClient } from '../src/ports/accounting.js';
+import type { AccountingExporter } from '../src/ports/accounting.js';
 import { asStaff, clock, resetFiscal, seedOrder, startIdentity, testApp, type Identity } from './helpers.js';
 
 let mysql: MysqlHandle;
@@ -25,9 +25,9 @@ afterAll(async () => {
 });
 beforeEach(() => resetFiscal(db.pool));
 
-const send = vi.fn<AccountingClient['send']>();
-const client: AccountingClient = { send: (...args) => send(...args) };
-const app = () => testApp(identity, db.pool, client);
+const send = vi.fn<AccountingExporter['export']>();
+const exporter: AccountingExporter = { export: (job) => send(job) };
+const app = () => testApp(identity, db.pool, exporter);
 const push = (body: object, token = manager, key = randomUUID()) =>
   asStaff(app(), 'post', '/api/v1/accounting/exports', token).set('Idempotency-Key', key).send(body);
 const period = { target: 'holded', from: '2026-12-01', to: '2026-12-31' };
@@ -44,7 +44,7 @@ async function issue(orderId: string, total: number, date: string, kind = 'simpl
 
 beforeEach(() => {
   send.mockReset();
-  send.mockResolvedValue(undefined);
+  send.mockResolvedValue(null);
 });
 
 describe('POST /accounting/exports', () => {
@@ -67,9 +67,9 @@ describe('POST /accounting/exports', () => {
       invoice_count: 2 + 1 - 1 + 1,
       total_cents: 1100 + 2200 - 1100,
     });
-    const [target, sentPeriod, invoices] = send.mock.calls[0] ?? [];
-    expect(target).toBe('holded');
-    expect(sentPeriod).toEqual({ from: '2026-12-01', to: '2026-12-31' });
+    const job = send.mock.calls[0]?.[0];
+    expect(job).toMatchObject({ id: res.body.id, ...period });
+    const invoices = job?.invoices;
     expect(invoices?.map((invoice) => [invoice.number, invoice.kind, invoice.rectifies])).toEqual([
       ['S-1', 'simplified', null],
       ['F-1', 'full', null],
@@ -89,7 +89,7 @@ describe('POST /accounting/exports', () => {
     expect(send).toHaveBeenCalledOnce();
   });
 
-  it.each(['holded', 'a3', 'quickbooks'])('accepts %s as the target', async (target) => {
+  it.each(['csv', 'holded', 'a3', 'quickbooks'])('accepts %s as the target', async (target) => {
     expect((await push({ ...period, target })).body.target).toBe(target);
   });
 
@@ -126,6 +126,20 @@ describe('POST /accounting/exports', () => {
     const results = await Promise.all([push(period), push(period)]);
     expect(results[0]?.body.id).toBe(results[1]?.body.id);
     expect(send).toHaveBeenCalledOnce();
+  });
+
+  it('answers a new 24 hour link to the file each time, and none when it failed or was pushed', async () => {
+    expect((await push(period)).body.download_url).toBeNull();
+    send.mockRejectedValueOnce(new Error('bucket down'));
+    const csv = { ...period, target: 'csv' };
+    expect((await push(csv)).body).toMatchObject({ status: 'failed', download_url: null });
+    send.mockResolvedValueOnce('accounting/x.csv');
+    const link = 'https://files.test/accounting/x.csv?expires=86400';
+    const first = await push(csv);
+    expect(first.body.download_url).toBe(link);
+    expectMatchesOpenApi(first, 'fiscal', 'postAccountingExports');
+    expect((await push(csv)).body.download_url).toBe(link);
+    expect(send).toHaveBeenCalledTimes(3);
   });
 
   it.each([

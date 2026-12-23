@@ -397,7 +397,7 @@ describe('GET /invoices/{id}/record', () => {
     await seedOrder(db.pool, 'order-1', 1100);
     const invoice = await issue('order-1');
     await db.pool.query(
-      "UPDATE verifactu_records SET aeat_status = 'rejected', submitted_at = '2026-12-20 10:05:00', aeat_message = 'NIF no censado'",
+      "UPDATE verifactu_submissions SET aeat_status = 'rejected', submitted_at = '2026-12-20 10:05:00', aeat_message = 'NIF no censado'",
     );
     const res = await asStaff(app(), 'get', `/api/v1/invoices/${String(invoice.body.id)}/record`, manager);
     expectMatchesOpenApi(res, 'fiscal', 'getInvoicesByIdRecord');

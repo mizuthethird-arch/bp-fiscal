@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aeatDate, businessDateOf } from '../../src/domain/dates.js';
+import { aeatDate, businessDateOf, calendarDateOf } from '../../src/domain/dates.js';
 import { safeErrorMeta } from '../../src/domain/error-meta.js';
 import { euros, splitVat } from '../../src/domain/money.js';
 import { qrUrl, recordHash } from '../../src/domain/record-hash.js';
@@ -43,8 +43,15 @@ describe('euros', () => {
 describe('dates', () => {
   it('gives the business date in the Madrid time zone', () => {
     expect(businessDateOf(new Date('2026-12-20T22:59:00Z'))).toBe('2026-12-20');
-    expect(businessDateOf(new Date('2026-12-20T23:30:00Z'))).toBe('2026-12-21');
-    expect(businessDateOf(new Date('2026-07-01T22:30:00Z'))).toBe('2026-07-02');
+    expect(businessDateOf(new Date('2026-12-21T00:59:00Z'))).toBe('2026-12-20');
+    expect(businessDateOf(new Date('2026-12-21T01:00:00Z'))).toBe('2026-12-21');
+    expect(businessDateOf(new Date('2026-12-31T23:30:00Z'))).toBe('2026-12-31');
+    expect(businessDateOf(new Date('2026-07-01T22:30:00Z'))).toBe('2026-07-01');
+  });
+
+  it('gives the calendar date in the Madrid time zone', () => {
+    expect(calendarDateOf(new Date('2026-12-20T22:59:00Z'))).toBe('2026-12-20');
+    expect(calendarDateOf(new Date('2026-12-20T23:30:00Z'))).toBe('2026-12-21');
   });
 
   it('writes the date the AEAT way', () => {

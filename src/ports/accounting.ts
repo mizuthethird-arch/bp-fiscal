@@ -1,7 +1,15 @@
-import type { ExportInvoice } from '../infrastructure/reports.repository.js';
-import type { AccountingTarget } from '../domain/reports.js';
+import type { AccountingTarget, ExportInvoice } from '../domain/reports.js';
 
-/** Sends the invoices of a period to an accounting system (Holded, A3 or QuickBooks). It rejects when the system does not accept them. */
-export interface AccountingClient {
-  send(target: AccountingTarget, period: { from: string; to: string }, invoices: ExportInvoice[]): Promise<void>;
+export interface ExportJob {
+  id: string;
+  target: AccountingTarget;
+  from: string;
+  to: string;
+  invoices: ExportInvoice[];
+}
+
+/** Delivers the invoices of a period to the accounting side. */
+export interface AccountingExporter {
+  /** Gives the key of the file it wrote, or null when it pushed the period to a system. It rejects when it fails. */
+  export(job: ExportJob): Promise<string | null>;
 }

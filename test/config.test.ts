@@ -12,6 +12,10 @@ const base = {
   JWT_ISSUER: 'https://identity.barpraza.test',
   CSRF_ALLOWED_ORIGINS: 'https://bp.localhost, https://admin.localhost',
   ACCOUNTING_URL: 'http://wiremock:8080/accounting',
+  S3_ENDPOINT: 'http://seaweedfs:8333',
+  S3_PUBLIC_ENDPOINT: 'http://127.0.0.1:8333',
+  S3_ACCESS_KEY: 'bp-fiscal',
+  S3_SECRET_KEY: 'secret',
   AEAT_URL: 'http://wiremock:8080/aeat/wlpl/TIKE-CONT/ws/SistemaFacturacion/VerifactuSOAP',
 };
 
@@ -29,17 +33,30 @@ describe('loadFiscalConfig', () => {
       ISSUER_NAME: 'Bar Praza',
       AEAT_QR_URL: 'https://prewww2.aeat.es/wlpl/TIKE-CONT/ValidarQR',
       SUBMIT_POLL_MS: 15000,
+      PROVIDER_ACCOUNTING: 'file',
+      A3_COMPANY_CODE: '00001',
+      S3_BUCKET: 'bp-exports',
       STAFF_COOKIE: '__Host-bp_s_at',
       CSRF_COOKIE: '__Host-bp_csrf',
     });
   });
 
-  it.each(['AEAT_URL', 'ACCOUNTING_URL', 'JWKS_URL', 'JWT_ISSUER', 'CSRF_ALLOWED_ORIGINS'])(
-    'refuses a missing %s',
-    (name) => {
-      expect(() => loadFiscalConfig({ ...base, [name]: '' })).toThrow();
-    },
-  );
+  it.each([
+    'AEAT_URL',
+    'ACCOUNTING_URL',
+    'S3_ENDPOINT',
+    'S3_ACCESS_KEY',
+    'JWKS_URL',
+    'JWT_ISSUER',
+    'CSRF_ALLOWED_ORIGINS',
+  ])('refuses a missing %s', (name) => {
+    expect(() => loadFiscalConfig({ ...base, [name]: '' })).toThrow();
+  });
+
+  it('refuses an unknown accounting provider and an A3 company code that is not 5 digits', () => {
+    expect(() => loadFiscalConfig({ ...base, PROVIDER_ACCOUNTING: 'sage' })).toThrow();
+    expect(() => loadFiscalConfig({ ...base, A3_COMPANY_CODE: '1' })).toThrow();
+  });
 
   it('refuses a poll that is not a positive number', () => {
     expect(() => loadFiscalConfig({ ...base, SUBMIT_POLL_MS: '0' })).toThrow();

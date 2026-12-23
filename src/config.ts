@@ -10,7 +10,17 @@ export function loadFiscalConfig(source: EnvSource = process.env) {
       ISSUER_NAME: z.string().min(1).default('Bar Praza'),
       AEAT_URL: z.url(),
       AEAT_QR_URL: z.url().default('https://prewww2.aeat.es/wlpl/TIKE-CONT/ValidarQR'),
+      PROVIDER_ACCOUNTING: z.enum(['file', 'api']).default('file'),
       ACCOUNTING_URL: z.url(),
+      A3_COMPANY_CODE: z
+        .string()
+        .regex(/^\d{5}$/)
+        .default('00001'),
+      S3_ENDPOINT: z.url(),
+      S3_PUBLIC_ENDPOINT: z.url(),
+      S3_BUCKET: z.string().min(1).default('bp-exports'),
+      S3_ACCESS_KEY: z.string().min(1),
+      S3_SECRET_KEY: z.string().min(1),
       SUBMIT_POLL_MS: z.coerce.number().int().positive().default(15_000),
       JWKS_URL: z.url(),
       JWT_ISSUER: z.string().min(1),

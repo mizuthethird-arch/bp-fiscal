@@ -9,6 +9,10 @@ const record: AeatRecord = {
   date: '2026-12-20',
   type: 'F2',
   vatCents: 250,
+  vatLines: [
+    { vat_rate_bp: 1000, base_cents: 2000, vat_cents: 200 },
+    { vat_rate_bp: 2100, base_cents: 500, vat_cents: 50 },
+  ],
   totalCents: 2750,
   previousHash: 'AB'.repeat(32),
   hash: 'CD'.repeat(32),
@@ -24,6 +28,10 @@ describe('buildEnvelope', () => {
     expect(xml).toContain('<sf:NumSerieFactura>S-7</sf:NumSerieFactura>');
     expect(xml).toContain('<sf:FechaExpedicionFactura>20-12-2026</sf:FechaExpedicionFactura>');
     expect(xml).toContain('<sf:TipoFactura>F2</sf:TipoFactura>');
+    expect(xml).toContain(
+      '<sf:TipoImpositivo>21.00</sf:TipoImpositivo><sf:BaseImponibleOimporteNoSujeto>5.00</sf:BaseImponibleOimporteNoSujeto><sf:CuotaRepercutida>0.50</sf:CuotaRepercutida>',
+    );
+    expect(xml.match(/<sf:DetalleDesglose>/g)).toHaveLength(2);
     expect(xml).toContain('<sf:CuotaTotal>2.50</sf:CuotaTotal>');
     expect(xml).toContain('<sf:ImporteTotal>27.50</sf:ImporteTotal>');
     expect(xml).toContain(`<sf:RegistroAnterior><sf:Huella>${'AB'.repeat(32)}</sf:Huella></sf:RegistroAnterior>`);

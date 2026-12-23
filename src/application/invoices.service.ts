@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import type { PoolConnection } from 'mysql2/promise';
-import { businessDateOf } from '../domain/dates.js';
+import { businessDateOf, calendarDateOf } from '../domain/dates.js';
 import { AEAT_TYPE, SERIES, type Invoice, type InvoiceKind } from '../domain/invoice.js';
-import { splitVat } from '../domain/money.js';
 import { qrUrl, recordHash } from '../domain/record-hash.js';
+import { negateVatLines, vatLinesOf, type VatLine } from '../domain/vat.js';
 import { readOrderFacts } from '../infrastructure/facts.repository.js';
 import {
   insertInvoice,
@@ -39,6 +39,7 @@ interface Draft {
   orderId: string;
   kind: InvoiceKind;
   totalCents: number;
+  vatLines: VatLine[];
   customer: { name: string; nif: string } | null;
   rectifiesId: string | null;
   reason: string | null;
@@ -52,18 +53,18 @@ interface Draft {
 export function createInvoicesService(settings: InvoicesSettings): InvoicesService {
   async function write(tx: PoolConnection, draft: Draft): Promise<Invoice> {
     const issuedAt = settings.now();
-    const date = businessDateOf(issuedAt);
+    const date = calendarDateOf(issuedAt);
     const previous = await lockChain(tx);
     const series = SERIES[draft.kind];
     const number = await nextNumber(tx, series);
-    const { base_cents, vat_cents } = splitVat(draft.totalCents);
+    const vatCents = draft.vatLines.reduce((sum, line) => sum + line.vat_cents, 0);
     const hash = recordHash({
       issuerNif: settings.issuerNif,
       series,
       number,
       date,
       type: AEAT_TYPE[draft.kind],
-      vatCents: vat_cents,
+      vatCents,
       totalCents: draft.totalCents,
       previousHash: previous,
       generatedAt: issuedAt.toISOString(),
@@ -77,10 +78,12 @@ export function createInvoicesService(settings: InvoicesSettings): InvoicesServi
       kind: draft.kind,
       rectifiesId: draft.rectifiesId,
       issuedAt,
-      businessDate: date,
-      baseCents: base_cents,
-      vatCents: vat_cents,
+      issuedOn: date,
+      businessDate: businessDateOf(issuedAt),
+      baseCents: draft.totalCents - vatCents,
+      vatCents,
       totalCents: draft.totalCents,
+      vatLines: draft.vatLines,
       customer: draft.customer,
       reason: draft.reason,
     });
@@ -127,6 +130,7 @@ export function createInvoicesService(settings: InvoicesSettings): InvoicesServi
         orderId,
         kind: input.kind,
         totalCents: order.total_cents,
+        vatLines: vatLinesOf(order.total_cents, order.vat_lines),
         customer,
         rectifiesId: null,
         reason: null,
@@ -146,6 +150,7 @@ export function createInvoicesService(settings: InvoicesSettings): InvoicesServi
         orderId: original.order_id,
         kind: 'rectifying',
         totalCents: -original.total_cents,
+        vatLines: negateVatLines(original.vat_lines),
         customer: original.customer,
         rectifiesId: original.id,
         reason: input.reason,

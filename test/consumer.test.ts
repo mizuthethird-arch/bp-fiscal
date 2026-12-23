@@ -74,17 +74,32 @@ describe('fiscal.events consumer', () => {
       envelope(
         'order.collected',
         'ordering',
-        { order_id: 'o1', customer_id: null, total_cents: 2750 },
+        {
+          order_id: 'o1',
+          customer_id: null,
+          total_cents: 2750,
+          vat_lines: [
+            { vat_rate_bp: 1000, total_cents: 2200 },
+            { vat_rate_bp: 2100, total_cents: 550 },
+          ],
+        },
         '2026-12-20T23:30:00.000Z',
       ),
     );
     const [order] = await until('fiscal_orders');
-    expect(order).toMatchObject({ order_id: 'o1', total_cents: 2750 });
+    expect(order).toMatchObject({
+      order_id: 'o1',
+      total_cents: 2750,
+      vat_lines: [
+        { vat_rate_bp: 1000, total_cents: 2200 },
+        { vat_rate_bp: 2100, total_cents: 550 },
+      ],
+    });
     expect(String(order?.['business_date'])).toContain('2026');
     const [date] = (
       await db.pool.query<RowDataPacket[]>("SELECT DATE_FORMAT(business_date, '%Y-%m-%d') AS d FROM fiscal_orders")
     )[0];
-    expect(date?.['d']).toBe('2026-12-21');
+    expect(date?.['d']).toBe('2026-12-20');
   });
 
   it('stores a payment, a refund, a shift and a closed day', async () => {
@@ -142,6 +157,21 @@ describe('fiscal.events consumer', () => {
     );
     await until('fiscal_shifts');
     expect(await rows('fiscal_payments')).toHaveLength(1);
+  });
+
+  it('keeps the first closing of a shift that is closed twice', async () => {
+    const closed = (counted: number, at: string) =>
+      envelope(
+        'shift.closed',
+        'payments',
+        { shift_id: 's1', expected_cash_cents: 5000, counted_cash_cents: counted },
+        at,
+      );
+    await publish(closed(5000, '2026-12-20T22:00:00.000Z'));
+    await publish(closed(100, '2026-12-20T23:00:00.000Z'));
+    await publish(envelope('business_day.closed', 'ops', { venue_id: 'venue-1', business_date: '2026-12-20' }));
+    await until('fiscal_days');
+    expect(await rows('fiscal_shifts')).toMatchObject([{ shift_id: 's1', counted_cash_cents: 5000 }]);
   });
 
   it('logs an event whose data does not match the contract and keeps working', async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createHttpAccountingClient } from '../../src/adapters/accounting-http.js';
+import { createHttpAccountingExporter } from '../../src/adapters/accounting-http.js';
 
 const invoices = [
   {
@@ -10,18 +10,21 @@ const invoices = [
     base_cents: 1000,
     vat_cents: 100,
     total_cents: 1100,
+    vat_lines: [{ vat_rate_bp: 1000, base_cents: 1000, vat_cents: 100 }],
     customer_name: null,
     customer_nif: null,
   },
 ];
 
-describe('createHttpAccountingClient', () => {
+const empty = { id: 'e1', target: 'holded' as const, from: 'a', to: 'b', invoices: [] };
+
+describe('createHttpAccountingExporter', () => {
   it('posts the period and the invoices as JSON to the path of the target', async () => {
     const fetcher = vi.fn(() => Promise.resolve(new Response('{}')));
-    await createHttpAccountingClient({
+    await createHttpAccountingExporter({
       url: 'http://acc.test/accounting',
       fetcher: fetcher as unknown as typeof fetch,
-    }).send('a3', { from: '2026-12-01', to: '2026-12-31' }, invoices);
+    }).export({ id: 'e1', target: 'a3', from: '2026-12-01', to: '2026-12-31', invoices });
     const [url, init] = fetcher.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe('http://acc.test/accounting/a3');
     expect(init.method).toBe('POST');
@@ -31,10 +34,8 @@ describe('createHttpAccountingClient', () => {
   it('rejects when the system does not answer 2xx', async () => {
     const fetcher = vi.fn(() => Promise.resolve(new Response('no', { status: 503 })));
     await expect(
-      createHttpAccountingClient({ url: 'http://acc.test', fetcher: fetcher as unknown as typeof fetch }).send(
-        'holded',
-        { from: 'a', to: 'b' },
-        [],
+      createHttpAccountingExporter({ url: 'http://acc.test', fetcher: fetcher as unknown as typeof fetch }).export(
+        empty,
       ),
     ).rejects.toThrow('holded answered 503');
   });
@@ -42,17 +43,20 @@ describe('createHttpAccountingClient', () => {
   it('rejects when the system cannot be reached', async () => {
     const fetcher = vi.fn(() => Promise.reject(new Error('down')));
     await expect(
-      createHttpAccountingClient({ url: 'http://acc.test', fetcher: fetcher as unknown as typeof fetch }).send(
-        'holded',
-        { from: 'a', to: 'b' },
-        [],
+      createHttpAccountingExporter({ url: 'http://acc.test', fetcher: fetcher as unknown as typeof fetch }).export(
+        empty,
       ),
     ).rejects.toThrow('down');
   });
 
+  it('has no CSV, which only the file exporter writes', async () => {
+    const exporter = createHttpAccountingExporter({ url: 'http://acc.test' });
+    await expect(exporter.export({ ...empty, target: 'csv' })).rejects.toThrow('PROVIDER_ACCOUNTING=file');
+  });
+
   it('uses the global fetch by default', async () => {
     const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}'));
-    await createHttpAccountingClient({ url: 'http://acc.test' }).send('holded', { from: 'a', to: 'b' }, []);
+    await createHttpAccountingExporter({ url: 'http://acc.test' }).export(empty);
     expect(spy).toHaveBeenCalledOnce();
     spy.mockRestore();
   });
