@@ -1,4 +1,4 @@
-import { GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import type { ObjectStore } from '../ports/object-store.js';
 
@@ -34,6 +34,9 @@ export function createS3ObjectStore(settings: S3Settings): ObjectStore {
           ContentDisposition: `attachment; filename="${fileName}"`,
         }),
       );
+    },
+    async remove(key) {
+      await writer.send(new DeleteObjectCommand({ Bucket: settings.bucket, Key: key }));
     },
     signedGetUrl: (key, seconds) =>
       getSignedUrl(signer, new GetObjectCommand({ Bucket: settings.bucket, Key: key }), { expiresIn: seconds }),

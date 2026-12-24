@@ -13,12 +13,14 @@ import { createS3ObjectStore } from './adapters/s3-object-store.js';
 import { createAccountingService } from './application/accounting.service.js';
 import { createChainService } from './application/chain.service.js';
 import { createInvoicesService } from './application/invoices.service.js';
+import { forgetOldExports } from './application/retention.js';
 import { createSubmitter, createSubmitWorker } from './application/submitter.js';
 import { createZReportsService } from './application/z-reports.service.js';
 import { buildApp } from './app.js';
 import { loadFiscalConfig } from './config.js';
 import { startFiscalConsumer } from './consumers/fiscal.consumer.js';
 import { safeErrorMeta } from './domain/error-meta.js';
+import { startDailyJob } from './infrastructure/daily-job.js';
 
 const config = loadFiscalConfig();
 const logger = createLogger(config.LOG_LEVEL);
@@ -57,6 +59,12 @@ const store = createS3ObjectStore({
   accessKey: config.S3_ACCESS_KEY,
   secretKey: config.S3_SECRET_KEY,
 });
+const retention = startDailyJob({
+  name: 'retention',
+  isOn: config.RETENTION === 'on',
+  logger,
+  run: () => forgetOldExports({ pool, store, days: config.EXPORT_RETENTION_DAYS }),
+});
 const exporter =
   config.PROVIDER_ACCOUNTING === 'file'
     ? createFileAccountingExporter({ store, a3CompanyCode: config.A3_COMPANY_CODE })
@@ -83,5 +91,5 @@ listenForShutdown({
   server,
   pool,
   logger,
-  consumers: [consumer, submitWorker, relay, { stop: () => broker.close() }],
+  consumers: [retention, consumer, submitWorker, relay, { stop: () => broker.close() }],
 });

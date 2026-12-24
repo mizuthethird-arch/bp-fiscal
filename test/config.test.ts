@@ -61,4 +61,24 @@ describe('loadFiscalConfig', () => {
   it('refuses a poll that is not a positive number', () => {
     expect(() => loadFiscalConfig({ ...base, SUBMIT_POLL_MS: '0' })).toThrow();
   });
+
+  it('keeps the clean-up off by default, with 7 days', () => {
+    const config = loadFiscalConfig(base);
+    expect(config.RETENTION).toBe('off');
+    expect(config.EXPORT_RETENTION_DAYS).toBe(7);
+  });
+
+  it('reads the clean-up settings', () => {
+    const config = loadFiscalConfig({ ...base, RETENTION: 'on', EXPORT_RETENTION_DAYS: '1' });
+    expect(config.RETENTION).toBe('on');
+    expect(config.EXPORT_RETENTION_DAYS).toBe(1);
+  });
+
+  it.each(['true', 'ON', 'yes'])('refuses %s as the clean-up switch', (value) => {
+    expect(() => loadFiscalConfig({ ...base, RETENTION: value })).toThrow();
+  });
+
+  it.each(['0', '-1', '1.5', 'week'])('refuses %s as the days of the clean-up', (value) => {
+    expect(() => loadFiscalConfig({ ...base, EXPORT_RETENTION_DAYS: value })).toThrow();
+  });
 });

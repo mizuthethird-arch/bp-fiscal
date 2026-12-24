@@ -52,4 +52,13 @@ describe('createS3ObjectStore', () => {
     });
     expect(await other.signedGetUrl('a.csv', 60)).toMatch(/^http:\/\/127\.0\.0\.1:8333\/bp-exports\/a\.csv\?/);
   });
+
+  it('removes an object, leaves the others and accepts one that is already gone', async () => {
+    await store().put('bar/old.csv', Buffer.from('old'), 'text/csv', 'old.csv');
+    await store().put('bar/new.csv', Buffer.from('new'), 'text/csv', 'new.csv');
+    await store().remove('bar/old.csv');
+    expect((await fetch(await store().signedGetUrl('bar/old.csv', 60))).status).toBe(404);
+    expect((await fetch(await store().signedGetUrl('bar/new.csv', 60))).status).toBe(200);
+    await expect(store().remove('bar/old.csv')).resolves.toBeUndefined();
+  });
 });

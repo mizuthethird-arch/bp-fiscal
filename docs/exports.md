@@ -9,7 +9,9 @@
 
 Asking again for the same target and period answers the same export with a new link. The file is not written again, so export a period after it ends.
 
-**Pending: the gestoría has not confirmed either format.**
+**DEMO, pendiente de confirmar.** The formats and the VAT rates below are the ones of Part 1. The gestoría has not confirmed them.
+
+With `RETENTION=on`, a daily job deletes each file after `EXPORT_RETENTION_DAYS` (7) and its export. The same period then writes a new file.
 
 ## CSV (`csv`, `holded`, `quickbooks`)
 
