@@ -26,6 +26,8 @@ export function loadFiscalConfig(source: EnvSource = process.env) {
       JWT_ISSUER: z.string().min(1),
       STAFF_COOKIE: z.string().min(1).default('__Host-bp_s_at'),
       CSRF_COOKIE: z.string().min(1).default('__Host-bp_csrf'),
+      RETENTION: z.enum(['on', 'off']).default('off'),
+      EXPORT_RETENTION_DAYS: z.coerce.number().int().positive().default(7),
       CSRF_ALLOWED_ORIGINS: z
         .string()
         .min(1)
