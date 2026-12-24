@@ -1,6 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { createBroker, createLogger, runMigrations, type Broker } from '@barpraza/service-kit';
-import { startMysql, startRabbit, type MysqlHandle, type RabbitHandle, type TestDatabase } from '@barpraza/testing';
+import {
+  expectEventMatches,
+  startMysql,
+  startRabbit,
+  type MysqlHandle,
+  type RabbitHandle,
+  type TestDatabase,
+} from '@barpraza/testing';
 import type { RowDataPacket } from 'mysql2';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startFiscalConsumer } from '../src/consumers/fiscal.consumer.js';
@@ -22,7 +29,7 @@ const envelope = (type: string, producer: string, data: object, occurredAt = '20
   data,
 });
 
-async function publish(event: { id: string; type: string }) {
+async function send(event: { id: string; type: string }) {
   const channel = await broker.confirmChannel();
   channel.publish('bp.events', event.type, Buffer.from(JSON.stringify(event)), {
     persistent: true,
@@ -31,6 +38,11 @@ async function publish(event: { id: string; type: string }) {
   });
   await channel.waitForConfirms();
   await channel.close();
+}
+
+async function publish(event: { id: string; type: string }) {
+  expectEventMatches(event, event.type);
+  await send(event);
 }
 
 async function rows(table: string): Promise<RowDataPacket[]> {
@@ -175,7 +187,7 @@ describe('fiscal.events consumer', () => {
   });
 
   it('logs an event whose data does not match the contract and keeps working', async () => {
-    await publish(envelope('order.collected', 'ordering', { order_id: 'bad' }));
+    await send(envelope('order.collected', 'ordering', { order_id: 'bad' }));
     for (let attempt = 0; attempt < 100 && errors.length === 0; attempt += 1)
       await new Promise((resolve) => setTimeout(resolve, 100));
     expect(errors.length).toBeGreaterThan(0);
